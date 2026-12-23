@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Test the Tests — would your tests notice a break?</title>
+<meta name="description" content="Zero-config, diff-only mutation testing for plain JavaScript. Preview the deliberate breaks here; run them against your tests with the local CLI. 100% local, no account, no network.">
+<style>
+  :root { color-scheme: dark; --bg:#0b0f17; --panel:#121a28; --line:#22304a; --text:#e8eef7; --muted:#9db0c9; --accent:#6ee7a8; --warn:#fbbf24; --code:#0d1524; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--bg); color:var(--text); line-height:1.55; }
+  main { max-width:920px; margin:0 auto; padding:32px 18px 64px; }
+  h1 { font-size:2rem; margin:0 0 6px; }
+  .tag { color:var(--muted); margin:0 0 20px; }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px; margin:16px 0; }
+  label { display:block; font-weight:600; margin:12px 0 6px; }
+  textarea, input[type=text] { width:100%; background:var(--code); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:12px; font-family:ui-monospace,Consolas,monospace; font-size:.92rem; }
+  textarea { min-height:230px; resize:vertical; }
+  button { background:var(--accent); color:#06281a; border:0; border-radius:10px; padding:11px 20px; font-weight:700; cursor:pointer; margin-top:14px; }
+  button.secondary { background:transparent; color:var(--accent); border:1px solid var(--accent); margin-left:8px; }
+  code, pre { font-family:ui-monospace,Consolas,monospace; }
+  pre { background:var(--code); border:1px solid var(--line); border-radius:10px; padding:12px; overflow-x:auto; }
+  .mutant { border-top:1px solid var(--line); padding:12px 0; }
+  .mutant:first-child { border-top:0; }
+  .loc { color:var(--accent); font-weight:700; }
+  .was { color:var(--muted); }
+  .now { color:var(--warn); }
+  .hint { color:var(--muted); font-size:.95rem; }
+  .note { border-left:4px solid var(--warn); padding:4px 0 4px 14px; color:var(--muted); }
+  a { color:var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Test the Tests</h1>
+  <p class="tag">Coverage says a line ran. This checks whether a test would <strong>fail if that line were wrong</strong> — by deliberately breaking the lines you changed, one small break at a time, and running your own tests against each break.</p>
+
+  <div class="panel">
+    <label for="code">Your JavaScript (stays in this page — nothing is uploaded)</label>
+    <textarea id="code" spellcheck="false"></textarea>
+    <label for="lines">Changed lines (optional, e.g. <code>2,4-6</code> — blank means every line)</label>
+    <input type="text" id="lines" placeholder="blank = all lines">
+    <button id="preview">Preview the breaks</button>
+    <button id="sample" class="secondary">Load sample</button>
+    <p class="note">This page only <em>previews</em> the breaks. It cannot run your tests — the local CLI does that, in a temporary copy, so your original files are never modified.</p>
+  </div>
+
+  <div class="panel" id="out-panel" hidden>
+    <h2 id="out-title">Breaks it would try</h2>
+    <div id="out"></div>
+  </div>
+
+  <div class="panel">
+    <h2>Run it for real (zero config, zero dependencies)</h2>
+    <pre>git clone https://github.com/noctsaku/test-the-tests
+# in your project, after making a change:
+node /path/to/test-the-tests/test-the-tests.mjs .
+# mutate only what your branch changed vs main:
+node /path/to/test-the-tests/test-the-tests.mjs . --since origin/main --min-score 80</pre>
+    <p>Every break that no test notices is reported with the exact line, the break, and the kind of test that would catch it — plus a PR-ready Markdown summary with <code>--markdown</code>.</p>
+    <p><a href="https://github.com/noctsaku/test-the-tests">Source, docs and examples on GitHub</a> · MIT licensed · 100% local, no account, no network.</p>
+  </div>
+</main>
+<script>
+/*__TEST_THE_TESTS_CORE__*/
+
+const codeEl = document.getElementById("code");
+const linesEl = document.getElementById("lines");
+const outPanel = document.getElementById("out-panel");
+const out = document.getElementById("out");
+const outTitle = document.getElementById("out-title");
+
+function parseLines(text) {
+  const t = text.trim();
+  if (!t) return null;
+  const set = new Set();
+  for (const part of t.split(",")) {
+    const range = part.trim().match(/^(\d+)\s*-\s*(\d+)$/);
+    if (range) {
+      for (let n = Number(range[1]); n <= Number(range[2]); n++) set.add(n);
+    } else if (/^\d+$/.test(part.trim())) {
+      set.add(Number(part.trim()));
+    }
+  }
+  return set.size ? set : null;
+}
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function preview() {
+  const mutants = generateMutants(codeEl.value, { file: "your-code.js", lines: parseLines(linesEl.value) });
+  outPanel.hidden = false;
+  outTitle.textContent = mutants.length
+    ? mutants.length + " break" + (mutants.length === 1 ? "" : "s") + " it would try"
+    : "No breaks found in that scope";
+  out.innerHTML = mutants.length ? mutants.map((m) => {
+    const shown = m.replacement === "" ? "(removed)" : m.replacement;
+    return '<div class="mutant">' +
+      '<div><span class="loc">line ' + m.line + "</span> · " + esc(m.original) + " → " + esc(shown) + " · " + esc(m.mutator) + "</div>" +
+      '<div class="was">was: <code>' + esc(m.lineText) + "</code></div>" +
+      '<div class="now">now: <code>' + esc(m.mutatedLineText) + "</code></div>" +
+      '<div class="hint">If no test fails on this break: ' + esc(m.hint) + "</div></div>";
+  }).join("") : '<p class="hint">No comparisons, arithmetic, booleans or numbers to break in the selected lines.</p>';
+}
+
+document.getElementById("preview").addEventListener("click", preview);
+document.getElementById("sample").addEventListener("click", () => { codeEl.value = sampleCode(); linesEl.value = ""; preview(); });
+codeEl.value = sampleCode();
+preview();
+</script>
+</body>
+</html>
