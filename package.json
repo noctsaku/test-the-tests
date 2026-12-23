@@ -1,0 +1,27 @@
+{
+  "name": "test-the-tests",
+  "version": "1.0.0",
+  "description": "Zero-config, diff-only mutation testing for plain JavaScript: deliberately break the lines you changed, run your own tests against each break, and report every break no test noticed. 100% local, zero dependencies.",
+  "type": "module",
+  "bin": {
+    "test-the-tests": "test-the-tests.mjs"
+  },
+  "scripts": {
+    "build-demo": "node scripts/build-demo.mjs",
+    "test": "node --test test/test-the-tests.test.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "mutation-testing",
+    "testing",
+    "test-quality",
+    "diff",
+    "ci",
+    "javascript",
+    "node-test",
+    "code-review"
+  ],
+  "license": "MIT"
+}
